@@ -28,6 +28,9 @@ export class ChurnAssessment {
   @Column({ type: 'text' }) // named factors joined with |
   factors: string;
 
+  @Column({ type: 'text', nullable: true }) // JSON-serialized SavePlaybook (headline + ordered actions)
+  playbook: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 
