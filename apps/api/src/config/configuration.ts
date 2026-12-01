@@ -26,4 +26,15 @@ export default () => ({
       callbackUrl: process.env.AUTH_FACEBOOK_CALLBACK_URL,
     },
   },
+  // The GENESIS connection (Forge Nova's sibling AI-generation service, a
+  // separate repo/backend). Not required to boot: BuilderService checks
+  // isConfigured() and fails each build request visibly rather than crash
+  // the app when these are unset.
+  builder: {
+    genesis: {
+      baseUrl: process.env.GENESIS_BASE_URL,
+      apiKey: process.env.GENESIS_API_KEY,
+      projectId: process.env.GENESIS_PROJECT_ID,
+    },
+  },
 });

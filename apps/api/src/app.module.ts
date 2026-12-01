@@ -154,6 +154,8 @@ import { EmailTemplate } from './modules/email-campaigns/entities/email-template
 import { Campaign } from './modules/email-campaigns/entities/campaign.entity';
 import { CampaignEvent } from './modules/email-campaigns/entities/campaign-event.entity';
 import { EmailCampaignsModule } from './modules/email-campaigns/email-campaigns.module';
+import { BuildRequest } from './modules/builder/entities/build-request.entity';
+import { BuilderModule } from './modules/builder/builder.module';
 
 @Module({
   imports: [
@@ -258,6 +260,7 @@ import { EmailCampaignsModule } from './modules/email-campaigns/email-campaigns.
             EmailTemplate,
             Campaign,
             CampaignEvent,
+            BuildRequest,
           ],
           synchronize: isDevelopment,
           logging: isDevelopment,
@@ -324,6 +327,7 @@ import { EmailCampaignsModule } from './modules/email-campaigns/email-campaigns.
     SocialModule,
     CommerceFeedsModule,
     EmailCampaignsModule,
+    BuilderModule,
   ],
   providers: [
     {
