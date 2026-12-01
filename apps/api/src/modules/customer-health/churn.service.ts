@@ -4,12 +4,24 @@ import { Repository } from 'typeorm';
 import { ChurnAssessment } from './entities/churn-assessment.entity';
 import { NpsResponse } from './entities/nps-response.entity';
 import { scoreChurnRisk } from './engine/churn-engine';
+import { buildSavePlaybook, SavePlaybook } from './engine/save-playbook';
 
 // Churn-risk assessment. The owner supplies the billing/activity signals
 // (days since last interaction, overdue invoice count, worst overdue days,
 // spend trend); the service adds the customer's REAL latest recorded NPS
 // score from the NPS side of this module. Every assessment is stored with
-// its band, points and named factors so trends are auditable.
+// its band, points, named factors, AND the save playbook those factors
+// produce, so the record is a complete "what's wrong + what to do" brief,
+// not just a score.
+
+function parsePlaybook(raw: string | null): SavePlaybook | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as SavePlaybook;
+  } catch {
+    return null;
+  }
+}
 
 @Injectable()
 export class ChurnService {
@@ -47,19 +59,22 @@ export class ChurnService {
     const latestNpsScore = await this.latestNpsScore(ownerUserId, customerRef);
     const verdict = scoreChurnRisk({ ...input, latestNpsScore });
     if (!verdict.ok) throw new BadRequestException(verdict.reason);
+    const playbook = buildSavePlaybook(verdict.value);
     const row = this.assessments.create({
       ownerUserId,
       customerRef,
       band: verdict.value.band,
       points: verdict.value.points,
       factors: verdict.value.factors.join('|'),
+      playbook: JSON.stringify(playbook),
       createdAt: new Date(),
     });
     const saved = await this.assessments.save(row);
-    return { ...saved, factors: verdict.value.factors };
+    return { ...saved, factors: verdict.value.factors, playbook };
   }
 
-  async listAssessments(ownerUserId: string): Promise<ChurnAssessment[]> {
-    return this.assessments.find({ where: { ownerUserId } });
+  async listAssessments(ownerUserId: string): Promise<Array<ChurnAssessment & { playbook: SavePlaybook | null }>> {
+    const rows = await this.assessments.find({ where: { ownerUserId } });
+    return rows.map((row) => ({ ...row, playbook: parsePlaybook(row.playbook) }));
   }
 }
