@@ -104,7 +104,7 @@ describe('BuilderService', () => {
     expect(listA[0].ownerUserId).toBe('owner-a');
   });
 
-  it('refreshStatus refuses a foreign owner with a 404, never leaking another owner's request', async () => {
+  it('refreshStatus refuses a foreign owner with a 404, never leaking another owner\'s request', async () => {
     const { service } = build();
     const row = await service.requestBuild('owner-a', 'agent', 'an agent that drafts invoices');
     await expect(service.refreshStatus('owner-b', row.id)).rejects.toBeInstanceOf(NotFoundException);
