@@ -233,4 +233,39 @@ describe('customer health functional scenarios', () => {
     expect(listB).toHaveLength(1);
     expect(listB[0].band).toBe('low');
   });
+
+  it('attaches a non-empty, correctly ordered save playbook to a high-risk assessment', async () => {
+    const ctx = build();
+    ctx.responseRows.push({
+      ownerUserId: 'owner-a',
+      customerRef: 'cust-1',
+      score: 2,
+      segment: 'detractor',
+      comment: 'never again',
+      channel: 'email',
+      createdAt: new Date(Date.now() - 91 * DAY_MS),
+    } as NpsResponse);
+    const result = await ctx.churn.assess('owner-a', 'cust-1', {
+      daysSinceLastInteraction: 200,
+      overdueInvoiceCount: 2,
+      maxDaysOverdue: 60,
+      spendTrendPercent: -50,
+    });
+    expect(result.playbook.band).toBe('high');
+    expect(result.playbook.actions.length).toBeGreaterThan(0);
+    expect(result.playbook.actions[0].priority).toBe(1);
+  });
+
+  it('round-trips the stored playbook as a real object through listAssessments, not a JSON string', async () => {
+    const ctx = build();
+    await ctx.churn.assess('owner-a', 'cust-1', {
+      daysSinceLastInteraction: 200,
+      overdueInvoiceCount: 1,
+      maxDaysOverdue: 0,
+      spendTrendPercent: 0,
+    });
+    const [row] = await ctx.churn.listAssessments('owner-a');
+    expect(typeof row.playbook).toBe('object');
+    expect(row.playbook?.actions.some((a) => a.factor === 'churn-factor-overdue-invoices')).toBe(true);
+  });
 });
