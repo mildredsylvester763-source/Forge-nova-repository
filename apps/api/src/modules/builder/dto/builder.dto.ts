@@ -9,3 +9,10 @@ export class RequestBuildDto {
   @MaxLength(4000)
   prompt: string;
 }
+
+export class RenameBuildRequestDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  title: string;
+}
