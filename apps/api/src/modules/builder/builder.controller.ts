@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Request } from '@nestjs/common';
 import { BuilderService } from './builder.service';
-import { RequestBuildDto } from './dto/builder.dto';
+import { RenameBuildRequestDto, RequestBuildDto } from './dto/builder.dto';
 
 @Controller('builder')
 export class BuilderController {
@@ -19,5 +19,10 @@ export class BuilderController {
   @Get('requests/:id')
   refresh(@Request() req: any, @Param('id') id: string) {
     return this.builder.refreshStatus(req.user.id, id);
+  }
+
+  @Post('requests/:id/rename')
+  rename(@Request() req: any, @Param('id') id: string, @Body() dto: RenameBuildRequestDto) {
+    return this.builder.rename(req.user.id, id, dto.title);
   }
 }
