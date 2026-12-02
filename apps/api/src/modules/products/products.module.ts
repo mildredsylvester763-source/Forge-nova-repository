@@ -8,9 +8,12 @@ import { ProductsService } from './products.service';
 import { ProductsController } from './products.controller';
 import { Product } from './entities/product.entity';
 import { ProductHistory } from './entities/product-history.entity';
+import { Opportunity } from '../opportunities/entities/opportunity.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Product, ProductHistory])],
+  // Opportunity is read-only here: the concept generator reads an
+  // opportunity's brief to ground its output, it never writes to it.
+  imports: [TypeOrmModule.forFeature([Product, ProductHistory, Opportunity])],
   controllers: [ProductsController],
   providers: [ProductsService],
   exports: [ProductsService],
