@@ -1,4 +1,4 @@
-# Generated Features Backlog — Batch 1
+# Generated Features Backlog
 
 **What belongs here:** a native Forge Nova capability — new logic, a new engine, a new screen — that works with zero external accounts. If it needs someone else's API key, it belongs in `docs/INTEGRATIONS-BACKLOG.md` (INT-xxx) instead, not here.
 
@@ -88,4 +88,45 @@ Numbering: FEAT-001 onward. Nothing on this list is built yet.
 - FEAT-067. Report half-life tracker — flags which recurring reports the owner has stopped opening, as a signal to retire or redesign them
 
 ---
-Batch 1 only — 67 native features, zero external accounts required for any of them. More batches to follow, same non-padded approach as the integrations list.
+
+## Batch 2 — Frontier (built for where this is heading, not just where it is)
+
+The brief for this batch: assume AI agents stop being tools people operate one at a time and start being economic actors that transact with each other directly — agent-to-agent deals, agent-held wallets, agent reputations — because that shift is already visibly starting and a platform that runs dozens of autonomous micro-businesses per owner is exactly the kind of system that gets pulled into it first. These are reasoned bets on that direction, not science fiction; each one is something a 2030s version of this platform plausibly needs, and several are things a competitor won't have because nobody else runs the micro-business-portfolio model this platform does.
+
+### P. Agent-to-Agent Commerce
+- FEAT-068. Agent-to-agent negotiation protocol — one owner's AI agent transacts directly with another owner's AI agent (price, bulk terms) with no human present on either side, bounded by hard spend caps on both
+- FEAT-069. Machine-payable micro-invoices — an invoice addressed to another agent's wallet, settled instantly below an owner-set ceiling with no human approval step
+- FEAT-070. Portable agent reputation ledger — a trust score for the owner's own agents built from completed-without-incident transaction history, checkable by other owners' agents before they trade
+- FEAT-071. Standing-offer marketplace between agents — "I'll buy X units of Y under $Z," auto-filled by a matching agent on the other side, no listing ever browsed by a human
+
+### Q. Post-Labor Economics for the Owner
+- FEAT-072. Attention-per-dollar tracker — tracks how much owner time each dollar of portfolio revenue still actually requires, so the owner can watch their own labor curve bend down over time as autonomy increases
+- FEAT-073. Guaranteed-floor mode — a safety setting that keeps a minimum number of businesses fully human-reviewed even as autonomy rises elsewhere, so the owner never loses all hands-on contact with the portfolio
+- FEAT-074. Succession packet generator — auto-compiles, and keeps current automatically, everything a successor (hired manager, heir, buyer) would need to take over one specific business
+
+### R. Synthetic & Decentralized Data
+- FEAT-075. Synthetic customer cohort simulator — stress-tests pricing and messaging against a statistically plausible fake customer base before touching any real one
+- FEAT-076. Verifiable provenance tag on AI-generated content — every agent-written description, image, or document carries a tamper-evident record of which agent/model made it and when, for the owner's own audit trail and for marketplaces that will start requiring this disclosure
+- FEAT-077. Federated pattern learning across owners (opt-in, anonymized) — the existing "graveyard" failure-pattern library (FEAT-007) can optionally draw on anonymized outcomes from consenting owners too, never exposing whose data it came from
+
+### S. Programmable Money & Autonomous Treasury
+- FEAT-078. Programmable payment floor rules — "never let any business's balance drop below $X without an automatic pause," enforced at the money-movement level, not a dashboard warning that can be ignored
+- FEAT-079. Autonomous treasury sweep — idle cash in a flat month moves itself into a higher-yield account and back out the moment a business needs it, inside owner-set risk bounds
+- FEAT-080. Stablecoin settlement rail as a first-class option — for owners and customers in high-inflation currencies, settle in a stable unit of account without the owner having to think in crypto terms day to day
+
+### T. Ambient & Zero-Interface Commerce
+- FEAT-081. Ambient reorder — a repeat customer's own agent reorders from the owner's business with no screen touched on either side, inside limits the owner pre-approved
+- FEAT-082. Voice-only full business launch — idea to first sale through one spoken conversation, no screen touched
+- FEAT-083. Presence-aware pricing experiments — a willingness-to-pay test driven by genuinely anonymous aggregate demand signals, not individual tracking and not a fixed A/B split
+
+### U. Climate & Resource-Aware Operations
+- FEAT-084. Carbon-aware scheduling — times shipping/production batches to lower-carbon-intensity windows where it costs nothing extra, offered, never forced
+- FEAT-085. Circular-resale integration point — when a physical product reaches end of life, the business offers buy-back or resale instead of only ever selling new units — a second revenue line on the same product
+
+### V. Long-Horizon Portfolio Intelligence
+- FEAT-086. Multi-decade venture memory — distinct from the per-venture "graveyard" library, tracks the owner's entire career on the platform to spot which *types* of ventures this specific owner tends to succeed or fail at, over years
+- FEAT-087. "First mover" alert — flags the rare case where the opportunity scanner finds genuinely zero existing competition alongside rising demand signal, called out as distinct from ordinary opportunity scoring
+- FEAT-088. Regulatory-horizon watch — tracks pending, not-yet-enacted regulation affecting a specific business category, so an owner can get ahead of a rule change instead of reacting after it lands
+
+---
+Batch 1: 67 native features. Batch 2: 21 frontier features (FEAT-068–088). Zero external accounts required for any of them. More batches to follow, same non-padded approach as the integrations list.
