@@ -18,6 +18,8 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { ProductStatus } from './enums';
 import { decide, rankByVerdict, DecisionInput } from './decision/decision.service';
+import { Opportunity } from '../opportunities/entities/opportunity.entity';
+import { generateProductConcepts, ConceptGenerationResult } from './engine/concept-generator';
 
 // Allowed status transitions. A product cannot skip the value chain:
 // draft → validating → pre_launch → live → paused/discontinued → retired.
@@ -39,6 +41,8 @@ export class ProductsService {
     private readonly productRepository: Repository<Product>,
     @InjectRepository(ProductHistory)
     private readonly productHistoryRepository: Repository<ProductHistory>,
+    @InjectRepository(Opportunity)
+    private readonly opportunityRepository: Repository<Opportunity>,
   ) {}
 
   // ─── Create ──────────────────────────────────────────────────────────────
@@ -344,6 +348,29 @@ export class ProductsService {
     for (const e of evaluated) counts[e.result.verdict]++;
     return { results, counts, total: products.length };
   }
+
+  // ─── AI product concept generator (BizStack #19) ───────────────────────
+  // Reads one of the owner's OWN opportunities (zero-trust scoped the same
+  // as every other query here) and grounds the templated engine in it.
+  // Read-only: generating concepts never creates a Product row — the owner
+  // reviews them first and calls create() themselves for the one they want.
+  async generateConceptsFromOpportunity(userId: string, opportunityId: string): Promise<ConceptGenerationResult> {
+    const opportunity = await this.opportunityRepository.findOne({
+      where: { id: opportunityId, userId },
+    });
+    if (!opportunity) {
+      throw new NotFoundException('Opportunity with id ' + opportunityId + ' not found');
+    }
+    return generateProductConcepts({
+      title: opportunity.title,
+      category: opportunity.category,
+      tags: opportunity.tags,
+      demandScore: opportunity.demandScore ?? null,
+      profitabilityScore: opportunity.profitabilityScore ?? null,
+      feasibilityScore: opportunity.feasibilityScore ?? null,
+    });
+  }
+
   // ─── Private helpers ────────────────────────────────────────────────────────
   private async getOwnedProduct(userId: string, id: string): Promise<Product> {
     const product = await this.productRepository.findOne({ where: { id, userId } });
