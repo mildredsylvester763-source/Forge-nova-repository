@@ -2,11 +2,9 @@
 // FILE: /apps/api/src/modules/pricing/pricing.service.ts
 // ============================================================================
 // The data layer for Feature 5 (absorbs BZ 26 price suggestion + BZ 145
-// pricing alerts). Read-only: it gathers the product's price, units, and
-// price-change observations (request body first, stored
-// metadata.pricingObservations as fallback), feeds the pure engine, and
-// returns the elasticity verdict, suggestion, and alerts.
-// Zero-trust: every query is scoped by userId.
+// pricing alerts) and the bundle/upsell generator (BZ 36). Read-only: it
+// gathers the owner's products, feeds the pure engines, and returns the
+// verdict. Zero-trust: every query is scoped by userId.
 
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -15,6 +13,11 @@ import { Product } from '../products/entities/product.entity';
 import { AnalyzePricingDto } from './dto/analyze-pricing.dto';
 import { estimateElasticity, PriceObservation } from './engine/price-elasticity';
 import { ElasticityResult } from './engine/price-elasticity';
+import {
+  generateBundleAndUpsellSuggestions,
+  BundleUpsellResult,
+  ProductForBundling,
+} from './engine/bundle-upsell';
 
 function num(v: unknown): number {
   const n = Number(v);
@@ -60,5 +63,21 @@ export class PricingService {
       unitsPerPeriod,
       costPerUnit,
     });
+  }
+
+  async suggestBundles(userId: string): Promise<BundleUpsellResult> {
+    const products = await this.productRepository.find({ where: { userId } });
+    const forEngine: ProductForBundling[] = products.map((p) => {
+      const storedCost = num(p.pricing?.costPerUnit ?? p.pricing?.cost);
+      return {
+        id: p.id,
+        name: p.name,
+        price: num(p.salePrice) || num(p.price),
+        costPerUnit: storedCost > 0 ? storedCost : null,
+        orders: num(p.orders),
+        categories: p.categories ?? null,
+      };
+    });
+    return generateBundleAndUpsellSuggestions(forEngine);
   }
 }
