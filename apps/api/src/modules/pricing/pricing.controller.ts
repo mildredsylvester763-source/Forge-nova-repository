@@ -3,7 +3,7 @@
 // ============================================================================
 // Zero-trust entry points. userId comes from the authenticated request only.
 
-import { Body, Controller, Post, Param, Request } from '@nestjs/common';
+import { Body, Controller, Get, Post, Param, Request } from '@nestjs/common';
 import { PricingService } from './pricing.service';
 import { AnalyzePricingDto } from './dto/analyze-pricing.dto';
 
@@ -18,5 +18,10 @@ export class PricingController {
     @Body() dto: AnalyzePricingDto,
   ) {
     return this.pricingService.analyzeProduct(req.user.id, productId, dto);
+  }
+
+  @Get('bundles')
+  bundles(@Request() req: any) {
+    return this.pricingService.suggestBundles(req.user.id);
   }
 }
