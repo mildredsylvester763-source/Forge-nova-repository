@@ -17,6 +17,13 @@ import { GenesisClientService } from './genesis-client.service';
 
 const ALLOWED_KINDS = new Set(['agent', 'product', 'website']);
 const MIN_PROMPT_LENGTH = 10;
+const MAX_TITLE_LENGTH = 120;
+
+const DEFAULT_TITLES: Record<string, string> = {
+  agent: 'New agent build',
+  product: 'New product build',
+  website: 'New website build',
+};
 
 @Injectable()
 export class BuilderService {
@@ -42,6 +49,7 @@ export class BuilderService {
     let row = this.buildRequests.create({
       ownerUserId,
       kind,
+      title: DEFAULT_TITLES[kind],
       prompt: trimmedPrompt,
       status: BuildRequestStatus.SUBMITTING,
     });
@@ -101,6 +109,19 @@ export class BuilderService {
       const filesResult = await this.genesis.listFiles(row.genesisApplicationId);
       if (filesResult.ok) row.resultFiles = filesResult.value;
     }
+    return this.buildRequests.save(row);
+  }
+
+  async rename(ownerUserId: string, id: string, title: string): Promise<BuildRequest> {
+    const trimmed = (title || '').trim();
+    if (!trimmed) {
+      throw new BadRequestException('A title cannot be empty.');
+    }
+    if (trimmed.length > MAX_TITLE_LENGTH) {
+      throw new BadRequestException(`A title can be at most ${MAX_TITLE_LENGTH} characters.`);
+    }
+    const row = await this.getOwned(ownerUserId, id);
+    row.title = trimmed;
     return this.buildRequests.save(row);
   }
 
