@@ -129,4 +129,41 @@ The brief for this batch: assume AI agents stop being tools people operate one a
 - FEAT-088. Regulatory-horizon watch — tracks pending, not-yet-enacted regulation affecting a specific business category, so an owner can get ahead of a rule change instead of reacting after it lands
 
 ---
-Batch 1: 67 native features. Batch 2: 21 frontier features (FEAT-068–088). Zero external accounts required for any of them. More batches to follow, same non-padded approach as the integrations list.
+
+## Batch 3 — Deep-horizon (bold, but every one still buildable in code today)
+
+The brief for this batch: push further out — closer to decades than years — while holding the one real constraint: every item still has to be something that runs as software, no hardware, no physics breakthroughs assumed. Where a trend (agent-to-agent commerce, decentralized identity, compute scarcity) is already visible today, these extend it further rather than inventing a new one from nothing.
+
+### W. Autonomous Invention & Machine R&D
+- FEAT-089. Autonomous R&D agent — invents new product variants by recombining elements of the owner's own past successful products, scored against the opportunity engine before a single unit is made
+- FEAT-090. Self-proposing business logic — a business's pricing/ops rules can propose edited versions of themselves based on what actually worked, surfaced behind the existing human-approval gates, never auto-applied silently
+
+### X. Swarm & Collective Intelligence
+- FEAT-091. Swarm pricing consensus — many of the platform's businesses in the same micro-niche anonymously pool price-response data so any one owner's elasticity estimate (FEAT built on the existing engine) gets confident faster, without ever revealing whose data contributed
+- FEAT-092. Collective opportunity triangulation — the opportunity scanner cross-references what many owners are independently trying right now to spot an emerging category before any single owner's own data would show it
+
+### Y. Agent Personhood & Continuity
+- FEAT-093. Agent authority registry — a per-agent record of exactly what it was delegated, by whom, and when, built now so it's ready the day any jurisdiction asks who's accountable for an autonomous agent's contract
+- FEAT-094. Owner continuity plan ("agent will") — what happens to an owner's fleet of agents and businesses if the owner becomes unreachable long-term, specified in advance rather than improvised after the fact
+- FEAT-095. Universal basic agent allowance — a small automatic compute/credit reserve for every newly spun-up business, so a brand-new venture isn't starved of its own agents' help in its first days
+
+### Z. Biological & Perishable Resource Ledgers
+- FEAT-096. Perishable-resource decay ledger — real-time shelf-life tracking for any business dealing in living or perishable goods (food, plants, cultures), pricing markdowns on an actual measured decay curve instead of a guessed schedule
+- FEAT-097. Engineered-goods disclosure tag — for businesses eventually selling lab-grown or engineered products, a disclosure record ready before any regulator requires one
+
+### AA. Simulation-First Operations
+- FEAT-098. Full-portfolio shadow twin — a running simulated copy of the owner's entire portfolio that any major decision gets tried on first, against real historical data, before it's allowed to touch the real businesses
+- FEAT-099. "What would a decade from now do" stress test — runs the pattern library forward against long-range trend data to pressure-test whether today's business survives ten years, not just one quarter
+
+### AB. Deep-Time Continuity
+- FEAT-100. Multi-generational transfer ledger — when a business or portfolio changes hands (sold, inherited, merged into another owner's), its full decision history and pattern library transfers with it instead of the new owner starting cold
+- FEAT-101. Agent compute-footprint ledger — tracks the real compute cost of running each agent over its lifetime, not just money spent, so a future compute-scarce world already has the data to optimize against
+
+### AC. Resilience & Portability
+- FEAT-102. Offline-resilient edge mode — a business keeps its core agents running on local cached data if connectivity drops, syncing back up once reconnected — useful today for unreliable-connectivity regions, and for any more decentralized infrastructure later
+- FEAT-103. Portable, verifiable owner identity anchor — ownership proofs for a business are portable and independently verifiable outside this platform, so provenance survives even if a given host or provider disappears
+- FEAT-104. Swappable optimization core — the capital-allocation and bundle-pricing engines are structured so their internal search step can be swapped for a different optimizer (including a future quantum/approximate one) later without changing what feeds in or out
+- FEAT-105. Negotiated settlement-unit fallback — when an owner's customer base trades in a unit this platform doesn't natively support, the business can propose and settle on a mutually agreed unit without a human negotiating it line by line
+
+---
+Batch 1: 67 native features. Batch 2: 21 frontier features (FEAT-068–088). Batch 3: 17 deep-horizon features (FEAT-089–105). Zero external accounts required for any of them. More batches to follow, same non-padded approach as the integrations list.
