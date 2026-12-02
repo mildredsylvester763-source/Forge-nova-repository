@@ -58,6 +58,11 @@ export class ProductsController {
     return this.productsService.decidePortfolio(req.user.id);
   }
 
+  @Post('concepts/from-opportunity/:opportunityId')
+  generateConcepts(@Request() req: any, @Param('opportunityId', ParseUUIDPipe) opportunityId: string) {
+    return this.productsService.generateConceptsFromOpportunity(req.user.id, opportunityId);
+  }
+
   @Get(':id')
   findOne(@Request() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.findOne(req.user.id, id);
