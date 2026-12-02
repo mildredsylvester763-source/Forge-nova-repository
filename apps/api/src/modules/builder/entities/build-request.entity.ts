@@ -41,6 +41,13 @@ export class BuildRequest {
   @Column({ type: 'text' }) // agent | product | website
   kind: string;
 
+  // Owner-editable display name, separate from the auto-generated GENESIS
+  // application name. Starts as a readable placeholder ("New agent build")
+  // so there's always something to show before the owner renames it once
+  // they know what the finished thing actually is.
+  @Column({ type: 'text' })
+  title: string;
+
   @Column({ type: 'text' })
   prompt: string;
 
