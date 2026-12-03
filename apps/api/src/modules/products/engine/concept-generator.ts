@@ -3,12 +3,15 @@
 // ============================================================================
 // AI product concept generator (BizStack Product & Offer Generation #19).
 // Pure: no DB, no clock, no network, no external AI call. Templated rather
-// than LLM-driven, on purpose and consistent with every other engine in
-// this codebase (price-elasticity, churn, competitor-gap): a deterministic
-// engine is testable with pinned vectors and never invents a fact the
-// Opportunity record didn't already contain. If a real AI-generated
-// concept is wanted later, it layers ON these templates (grounding an LLM
-// prompt in the same family/format data) rather than replacing this file.
+// than LLM-driven FOR NOW — this is deliberately a v1 baseline, not a
+// permanent design: the owner plans to have his own AI generate and evolve
+// these templates over time. That's exactly why the template table below
+// is kept as plain, swappable data rather than logic spread through this
+// file — an AI-generation layer can replace or extend FAMILY_FORMATS later
+// without anything downstream (the service, the controller, the DTO shape)
+// needing to change. Until that layer exists, a deterministic engine is
+// testable with pinned vectors and never invents a fact the Opportunity
+// record didn't already contain.
 //
 // Policy (every choice has a written reason):
 //   - Format families are picked by product category, not invented per
@@ -21,9 +24,19 @@
 //     priciest-first ONLY when both profitabilityScore and
 //     feasibilityScore are 7+ (out of 10) — real confidence earns a bolder
 //     default, a single weak score does not.
-//   - A profitability score of 7+ nudges the whole price band up 20%; 3 or
-//     below nudges it down 20%. No score leaves the band untouched rather
-//     than guessing a direction.
+//   - Price adjustment (owner-specified, not a guess):
+//       * Profitability 7+: starts at +30%, climbing continuously to +100%
+//         at a perfect score of 10 — profitability alone has no fixed
+//         ceiling at +30%, it keeps scaling with the score.
+//       * When demandScore is ALSO 7+, it compounds on top rather than
+//         averaging in, uncapped by anything coded here: at max
+//         profitability and max demand together this reaches +200%. The
+//         only reason it stops there is that scores top out at 10, not
+//         because a ceiling was written into the formula.
+//       * Profitability 3 or below: -10% at a score of 3, sliding down to
+//         a floor of -20% at a score of 0 — the floor is a hard stop, the
+//         increase side has none.
+//       * Profitability 4-6, or no score at all: left untouched.
 //   - The value proposition sentence only ever restates what the brief
 //     actually supplied (title, a tag if present) — it never fabricates a
 //     target audience or a claim the Opportunity record didn't make.
@@ -183,11 +196,36 @@ function effortNote(feasibilityScore: number | null): string {
   return 'Feasibility signal is weak — treat this as a cheap experiment, not a confident bet.';
 }
 
-function priceMultiplier(profitabilityScore: number | null): number {
+// See the file-header policy block for the exact numbers and why each one
+// was chosen. Both scores are already clamped to 0-10 by the caller.
+function priceMultiplier(profitabilityScore: number | null, demandScore: number | null): number {
   if (profitabilityScore == null) return 1;
-  if (profitabilityScore >= 7) return 1.2;
-  if (profitabilityScore <= 3) return 0.8;
-  return 1;
+
+  if (profitabilityScore <= 3) {
+    // -20% at score 0, sliding up to -10% at score 3. Hard floor: -20%.
+    const t = profitabilityScore / 3;
+    const pct = -0.2 + t * 0.1;
+    return 1 + pct;
+  }
+
+  if (profitabilityScore < 7) {
+    return 1;
+  }
+
+  // +30% at score 7, climbing to +100% at score 10 from profitability alone.
+  const t = (profitabilityScore - 7) / 3;
+  let pct = 0.3 + t * 0.7;
+
+  // Strong demand compounds on top, not averaged in — a rare opportunity
+  // (both signals maxed) earns a multiplicative lift, up to +200% at the
+  // top of both scales. No ceiling is coded in beyond that; it keeps
+  // scaling with whatever these two signals report.
+  if (demandScore != null && demandScore >= 7) {
+    const demandT = (demandScore - 7) / 3;
+    pct = pct * (1 + demandT);
+  }
+
+  return 1 + pct;
 }
 
 export function generateProductConcepts(brief: OpportunityBrief): ConceptGenerationResult {
@@ -195,7 +233,7 @@ export function generateProductConcepts(brief: OpportunityBrief): ConceptGenerat
   const demandScore = clampScore(brief.demandScore);
   const profitabilityScore = clampScore(brief.profitabilityScore);
   const feasibilityScore = clampScore(brief.feasibilityScore);
-  const multiplier = priceMultiplier(profitabilityScore);
+  const multiplier = priceMultiplier(profitabilityScore, demandScore);
   const primaryTag = brief.tags && brief.tags.length > 0 ? brief.tags[0] : null;
 
   let templates = FAMILY_FORMATS[family];
