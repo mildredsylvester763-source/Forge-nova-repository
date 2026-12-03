@@ -351,9 +351,13 @@ export class ProductsService {
 
   // ─── AI product concept generator (BizStack #19) ───────────────────────
   // Reads one of the owner's OWN opportunities (zero-trust scoped the same
-  // as every other query here) and grounds the templated engine in it.
-  // Read-only: generating concepts never creates a Product row — the owner
-  // reviews them first and calls create() themselves for the one they want.
+  // as every other query here) and grounds the templated engine in it,
+  // passing through every scanner sub-score the opportunity has (demand,
+  // competition, profitability, feasibility, trend, seasonality) — the
+  // engine's pricing curve is driven by all five of the scoring ones, not
+  // just profitability alone. Read-only: generating concepts never creates
+  // a Product row — the owner reviews them first and calls create()
+  // themselves for the one they want.
   async generateConceptsFromOpportunity(userId: string, opportunityId: string): Promise<ConceptGenerationResult> {
     const opportunity = await this.opportunityRepository.findOne({
       where: { id: opportunityId, userId },
@@ -366,8 +370,11 @@ export class ProductsService {
       category: opportunity.category,
       tags: opportunity.tags,
       demandScore: opportunity.demandScore ?? null,
+      competitionScore: opportunity.competitionScore ?? null,
       profitabilityScore: opportunity.profitabilityScore ?? null,
       feasibilityScore: opportunity.feasibilityScore ?? null,
+      trendScore: opportunity.trendScore ?? null,
+      seasonalityScore: opportunity.seasonalityScore ?? null,
     });
   }
 
