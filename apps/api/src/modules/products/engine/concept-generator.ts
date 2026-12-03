@@ -5,13 +5,14 @@
 // Pure: no DB, no clock, no network, no external AI call. Templated rather
 // than LLM-driven FOR NOW — this is deliberately a v1 baseline, not a
 // permanent design: the owner plans to have his own AI generate and evolve
-// these templates over time. That's exactly why the template table below
-// is kept as plain, swappable data rather than logic spread through this
-// file — an AI-generation layer can replace or extend FAMILY_FORMATS later
-// without anything downstream (the service, the controller, the DTO shape)
-// needing to change. Until that layer exists, a deterministic engine is
-// testable with pinned vectors and never invents a fact the Opportunity
-// record didn't already contain.
+// these templates and this curve over time. That's exactly why both the
+// template table AND the signal-boost table below are kept as plain,
+// swappable data rather than logic spread through this file — an
+// AI-generation layer can replace or extend either one later without
+// anything downstream (the service, the controller, the DTO shape) needing
+// to change. Until that layer exists, a deterministic engine is testable
+// with pinned vectors and never invents a fact the Opportunity record
+// didn't already contain.
 //
 // Policy (every choice has a written reason):
 //   - Format families are picked by product category, not invented per
@@ -24,19 +25,32 @@
 //     priciest-first ONLY when both profitabilityScore and
 //     feasibilityScore are 7+ (out of 10) — real confidence earns a bolder
 //     default, a single weak score does not.
-//   - Price adjustment (owner-specified, not a guess):
-//       * Profitability 7+: starts at +30%, climbing continuously to +100%
-//         at a perfect score of 10 — profitability alone has no fixed
-//         ceiling at +30%, it keeps scaling with the score.
-//       * When demandScore is ALSO 7+, it compounds on top rather than
-//         averaging in, uncapped by anything coded here: at max
-//         profitability and max demand together this reaches +200%. The
-//         only reason it stops there is that scores top out at 10, not
-//         because a ceiling was written into the formula.
-//       * Profitability 3 or below: -10% at a score of 3, sliding down to
-//         a floor of -20% at a score of 0 — the floor is a hard stop, the
-//         increase side has none.
-//       * Profitability 4-6, or no score at all: left untouched.
+//   - Price adjustment (owner-specified business rule, not a guess) runs
+//     in two layers:
+//       1. A BASE curve driven by profitabilityScore alone, continuously
+//          rising across the whole 0-10 range (anchors the owner gave
+//          explicitly): 0 -> -30% (hard floor), 3 -> -10%, 6 -> +10%,
+//          7 -> +50%, then climbing exponentially to 10 -> +300% from
+//          profitability alone. Nothing below 3 or above 10 is possible
+//          by construction, but nothing caps the curve BETWEEN those
+//          other than the shape of the curve itself.
+//       2. A SIGNAL BOOST layer on top, multiplicative (not additive),
+//          from the other four 0-10 scores the opportunity scanner
+//          already produces: demand, competition (this field already
+//          measures competitive favorability — the scoring engine treats
+//          a higher value as better, same direction as every other
+//          sub-score, so no inversion is applied here), trend, and
+//          seasonality. Each one only ever helps (floors at 1x, never
+//          drags price down) and only kicks in above the neutral midpoint
+//          of 5, scaling to 2x at a perfect 10. These compound with each
+//          other AND with the base curve, so a rare opportunity where
+//          every signal is maxed can clear +2000% even though no single
+//          signal's own contribution looks that dramatic — that
+//          compounding, not any one number, is where the extreme end
+//          comes from. There's no "consumer satisfaction" signal here:
+//          an Opportunity hasn't launched yet, so no such data exists for
+//          it; that becomes real once a product goes live and the
+//          customer-health module has something to report, not before.
 //   - The value proposition sentence only ever restates what the brief
 //     actually supplied (title, a tag if present) — it never fabricates a
 //     target audience or a claim the Opportunity record didn't make.
@@ -46,8 +60,11 @@ export interface OpportunityBrief {
   category: string;
   tags?: string[] | null;
   demandScore?: number | null; // 0-10
+  competitionScore?: number | null; // 0-10, higher = more favorable/rarer
   profitabilityScore?: number | null; // 0-10
   feasibilityScore?: number | null; // 0-10
+  trendScore?: number | null; // 0-10
+  seasonalityScore?: number | null; // 0-10
 }
 
 export interface ProductConcept {
@@ -196,44 +213,70 @@ function effortNote(feasibilityScore: number | null): string {
   return 'Feasibility signal is weak — treat this as a cheap experiment, not a confident bet.';
 }
 
-// See the file-header policy block for the exact numbers and why each one
-// was chosen. Both scores are already clamped to 0-10 by the caller.
-function priceMultiplier(profitabilityScore: number | null, demandScore: number | null): number {
-  if (profitabilityScore == null) return 1;
+// Linear interpolation between two (x, y) control points.
+function lerp(x: number, x0: number, y0: number, x1: number, y1: number): number {
+  if (x1 === x0) return y0;
+  const t = (x - x0) / (x1 - x0);
+  return y0 + t * (y1 - y0);
+}
 
-  if (profitabilityScore <= 3) {
-    // -20% at score 0, sliding up to -10% at score 3. Hard floor: -20%.
-    const t = profitabilityScore / 3;
-    const pct = -0.2 + t * 0.1;
-    return 1 + pct;
-  }
+// The base curve, driven by profitabilityScore alone, continuous across
+// the whole 0-10 range. Control points are the owner's own numbers:
+// 0 -> 0.70 (-30%, floor), 3 -> 0.90 (-10%), 6 -> 1.10 (+10%),
+// 7 -> 1.50 (+50%), 10 -> 4.00 (+300%). 7-10 grows exponentially rather
+// than linearly, per "it has unlimited potential to go high" — the curve
+// accelerates rather than flattening out.
+function profitabilityCurve(score: number): number {
+  if (score <= 3) return lerp(score, 0, 0.7, 3, 0.9);
+  if (score <= 6) return lerp(score, 3, 0.9, 6, 1.1);
+  if (score <= 7) return lerp(score, 6, 1.1, 7, 1.5);
+  const t = (score - 7) / 3;
+  return 1.5 * Math.pow(4.0 / 1.5, t);
+}
 
-  if (profitabilityScore < 7) {
-    return 1;
-  }
+// A secondary signal only ever helps, never hurts: 1x (no effect) at and
+// below the neutral midpoint of 5, scaling up to 2x at a perfect 10. Four
+// of these compound multiplicatively with each other and with the base
+// curve — that compounding, not any single number, is what lets the
+// extreme case clear +2000%.
+function signalBoost(score: number | null): number {
+  if (score == null || score <= 5) return 1;
+  const t = (score - 5) / 5;
+  return Math.pow(2.0, t);
+}
 
-  // +30% at score 7, climbing to +100% at score 10 from profitability alone.
-  const t = (profitabilityScore - 7) / 3;
-  let pct = 0.3 + t * 0.7;
-
-  // Strong demand compounds on top, not averaged in — a rare opportunity
-  // (both signals maxed) earns a multiplicative lift, up to +200% at the
-  // top of both scales. No ceiling is coded in beyond that; it keeps
-  // scaling with whatever these two signals report.
-  if (demandScore != null && demandScore >= 7) {
-    const demandT = (demandScore - 7) / 3;
-    pct = pct * (1 + demandT);
-  }
-
-  return 1 + pct;
+function priceMultiplier(brief: {
+  profitabilityScore: number | null;
+  demandScore: number | null;
+  competitionScore: number | null;
+  trendScore: number | null;
+  seasonalityScore: number | null;
+}): number {
+  if (brief.profitabilityScore == null) return 1;
+  const base = profitabilityCurve(brief.profitabilityScore);
+  const boost =
+    signalBoost(brief.demandScore) *
+    signalBoost(brief.competitionScore) *
+    signalBoost(brief.trendScore) *
+    signalBoost(brief.seasonalityScore);
+  return base * boost;
 }
 
 export function generateProductConcepts(brief: OpportunityBrief): ConceptGenerationResult {
   const family = resolveFamily(brief.category);
-  const demandScore = clampScore(brief.demandScore);
   const profitabilityScore = clampScore(brief.profitabilityScore);
   const feasibilityScore = clampScore(brief.feasibilityScore);
-  const multiplier = priceMultiplier(profitabilityScore, demandScore);
+  const demandScore = clampScore(brief.demandScore);
+  const competitionScore = clampScore(brief.competitionScore);
+  const trendScore = clampScore(brief.trendScore);
+  const seasonalityScore = clampScore(brief.seasonalityScore);
+  const multiplier = priceMultiplier({
+    profitabilityScore,
+    demandScore,
+    competitionScore,
+    trendScore,
+    seasonalityScore,
+  });
   const primaryTag = brief.tags && brief.tags.length > 0 ? brief.tags[0] : null;
 
   let templates = FAMILY_FORMATS[family];
