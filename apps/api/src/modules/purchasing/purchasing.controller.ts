@@ -20,6 +20,11 @@ export class PurchasingController {
     return this.suppliersService.list(req.user.id);
   }
 
+  @Get('suppliers/risk')
+  async getSupplyRisk(@Request() req: any) {
+    return this.suppliersService.getSupplyRisk(req.user.id);
+  }
+
   @Delete('suppliers/:id')
   async archiveSupplier(@Request() req: any, @Param('id') id: string) {
     await this.suppliersService.archive(req.user.id, id);
