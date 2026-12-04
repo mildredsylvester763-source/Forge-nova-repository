@@ -36,5 +36,16 @@ export default () => ({
       apiKey: process.env.GENESIS_API_KEY,
       projectId: process.env.GENESIS_PROJECT_ID,
     },
+    // The owner's own Hugging Face Inference Endpoint, used to let his own
+    // model generate product concepts instead of the fixed templates. One
+    // model today (endpointUrl + apiToken); when he adds more models this
+    // becomes a small named list instead of two flat variables - a quick
+    // extension, not a redesign. Also optional: HuggingFaceClientService
+    // checks isConfigured() and the caller falls back to the deterministic
+    // template engine when it's unset or a call fails.
+    huggingface: {
+      endpointUrl: process.env.HUGGINGFACE_ENDPOINT_URL,
+      apiToken: process.env.HUGGINGFACE_API_TOKEN,
+    },
   },
 });
