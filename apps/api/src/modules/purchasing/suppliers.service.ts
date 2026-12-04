@@ -1,8 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Supplier } from './entities/supplier.entity';
+import { PurchaseOrder } from './entities/purchase-order.entity';
+import { PurchaseOrderLine } from './entities/purchase-order-line.entity';
 import { normalizeSupplier } from './engine/supplier-engine';
+import { assessSupplierRisk, SupplierRiskResult, SupplyLine } from './engine/supplier-risk';
 import { CreateSupplierDto } from './dto/purchasing.dto';
 
 // Supplier records: who you buy from, how to reach them, how long they take.
@@ -14,6 +17,10 @@ export class SuppliersService {
   constructor(
     @InjectRepository(Supplier)
     private readonly suppliers: Repository<Supplier>,
+    @InjectRepository(PurchaseOrder)
+    private readonly purchaseOrders: Repository<PurchaseOrder>,
+    @InjectRepository(PurchaseOrderLine)
+    private readonly purchaseOrderLines: Repository<PurchaseOrderLine>,
   ) {}
 
   async create(userId: string, dto: CreateSupplierDto): Promise<Supplier> {
@@ -54,5 +61,32 @@ export class SuppliersService {
     const row = await this.suppliers.findOne({ where: { userId, id: supplierId } });
     if (!row) throw new NotFoundException('supplier-not-found');
     await this.suppliers.softDelete({ userId, id: supplierId });
+  }
+
+  // ─── Vendor/supplier risk scorer ────────────────────────────────────────
+  // Reads every non-cancelled purchase order line the owner has on record,
+  // joins each line's SKU to the order's supplier, and hands the pairs to
+  // the pure engine. Read-only, zero-trust scoped by userId throughout.
+  async getSupplyRisk(userId: string): Promise<SupplierRiskResult> {
+    const orders = await this.purchaseOrders.find({
+      where: { userId, status: In(['draft', 'sent', 'partially-received', 'received']) },
+    });
+    if (orders.length === 0) {
+      return { assessments: [], skippedSkus: [] };
+    }
+
+    const supplierByOrderId = new Map(orders.map((o) => [o.id, o.supplierId]));
+    const lines = await this.purchaseOrderLines.find({
+      where: { userId, orderId: In(orders.map((o) => o.id)) },
+    });
+
+    const supplyLines: SupplyLine[] = lines
+      .map((line) => {
+        const supplierId = supplierByOrderId.get(line.orderId);
+        return supplierId ? { sku: line.sku, supplierId, qty: line.qty } : null;
+      })
+      .filter((line): line is SupplyLine => line !== null);
+
+    return assessSupplierRisk(supplyLines);
   }
 }
