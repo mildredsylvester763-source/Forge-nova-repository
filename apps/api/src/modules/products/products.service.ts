@@ -19,7 +19,10 @@ import { ProductQueryDto } from './dto/product-query.dto';
 import { ProductStatus } from './enums';
 import { decide, rankByVerdict, DecisionInput } from './decision/decision.service';
 import { Opportunity } from '../opportunities/entities/opportunity.entity';
-import { generateProductConcepts, ConceptGenerationResult } from './engine/concept-generator';
+import { generateProductConcepts, ConceptGenerationResult, OpportunityBrief } from './engine/concept-generator';
+import { buildConceptPrompt } from './engine/ai-concept-prompt';
+import { parseAiConceptResponse } from './engine/ai-concept-parser';
+import { HuggingFaceClientService } from './huggingface-client.service';
 
 // Allowed status transitions. A product cannot skip the value chain:
 // draft → validating → pre_launch → live → paused/discontinued → retired.
@@ -43,6 +46,7 @@ export class ProductsService {
     private readonly productHistoryRepository: Repository<ProductHistory>,
     @InjectRepository(Opportunity)
     private readonly opportunityRepository: Repository<Opportunity>,
+    private readonly huggingFace: HuggingFaceClientService,
   ) {}
 
   // ─── Create ──────────────────────────────────────────────────────────────
@@ -351,21 +355,30 @@ export class ProductsService {
 
   // ─── AI product concept generator (BizStack #19) ───────────────────────
   // Reads one of the owner's OWN opportunities (zero-trust scoped the same
-  // as every other query here) and grounds the templated engine in it,
-  // passing through every scanner sub-score the opportunity has (demand,
-  // competition, profitability, feasibility, trend, seasonality) — the
-  // engine's pricing curve is driven by all five of the scoring ones, not
-  // just profitability alone. Read-only: generating concepts never creates
-  // a Product row — the owner reviews them first and calls create()
-  // themselves for the one they want.
-  async generateConceptsFromOpportunity(userId: string, opportunityId: string): Promise<ConceptGenerationResult> {
+  // as every other query here) and grounds generation in it, passing
+  // through every scanner sub-score the opportunity has.
+  //
+  // Two-tier: if the owner's Hugging Face model is configured, it tries
+  // that FIRST — his own model generating the concepts, same grounding
+  // data. If it isn't configured, the call fails, or the model's response
+  // doesn't parse into valid concepts, this falls back to the
+  // deterministic template engine automatically. The caller always gets a
+  // usable result either way; `source` says which one actually produced
+  // it, so nothing is hidden about where a concept came from.
+  //
+  // Read-only either way: generating concepts never creates a Product row.
+  async generateConceptsFromOpportunity(
+    userId: string,
+    opportunityId: string,
+  ): Promise<ConceptGenerationResult & { source: 'ai' | 'template' }> {
     const opportunity = await this.opportunityRepository.findOne({
       where: { id: opportunityId, userId },
     });
     if (!opportunity) {
       throw new NotFoundException('Opportunity with id ' + opportunityId + ' not found');
     }
-    return generateProductConcepts({
+
+    const brief: OpportunityBrief = {
       title: opportunity.title,
       category: opportunity.category,
       tags: opportunity.tags,
@@ -375,7 +388,28 @@ export class ProductsService {
       feasibilityScore: opportunity.feasibilityScore ?? null,
       trendScore: opportunity.trendScore ?? null,
       seasonalityScore: opportunity.seasonalityScore ?? null,
-    });
+    };
+
+    // Computed regardless — cheap, deterministic, and the guaranteed
+    // fallback if the AI path below isn't configured or doesn't pan out.
+    const templateResult = generateProductConcepts(brief);
+
+    if (!this.huggingFace.isConfigured()) {
+      return { ...templateResult, source: 'template' };
+    }
+
+    const prompt = buildConceptPrompt(brief, templateResult.family);
+    const aiCall = await this.huggingFace.generate(prompt);
+    if (!aiCall.ok) {
+      return { ...templateResult, source: 'template' };
+    }
+
+    const parsed = parseAiConceptResponse(aiCall.value);
+    if (!parsed) {
+      return { ...templateResult, source: 'template' };
+    }
+
+    return { family: templateResult.family, concepts: parsed, source: 'ai' };
   }
 
   // ─── Private helpers ────────────────────────────────────────────────────────
