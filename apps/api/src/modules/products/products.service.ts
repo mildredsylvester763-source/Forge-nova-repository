@@ -22,6 +22,7 @@ import { Opportunity } from '../opportunities/entities/opportunity.entity';
 import { generateProductConcepts, ConceptGenerationResult, OpportunityBrief } from './engine/concept-generator';
 import { buildConceptPrompt } from './engine/ai-concept-prompt';
 import { parseAiConceptResponse } from './engine/ai-concept-parser';
+import { checkGraveyard, GraveyardCheckResult, KilledVenture } from './engine/graveyard';
 import { HuggingFaceClientService } from './huggingface-client.service';
 
 // Allowed status transitions. A product cannot skip the value chain:
@@ -353,24 +354,54 @@ export class ProductsService {
     return { results, counts, total: products.length };
   }
 
+  // ─── "Graveyard" failure-pattern library (FEAT-007) ────────────────────
+  // A venture counts as "killed" when its MOST RECENT decideProduct() call
+  // produced a KILL verdict (stamped into metadata.decision) — that's the
+  // one place in this codebase a kill is ever recorded, so it's the one
+  // honest source of truth here. categories are read from the product's
+  // CURRENT categories (a product rarely gets recategorized after it's
+  // already been killed, and there is no separate historical snapshot of
+  // categories to use instead).
+  private async getKilledVentures(userId: string): Promise<KilledVenture[]> {
+    const products = await this.productRepository.find({ where: { userId } });
+    return products
+      .filter((p) => p.metadata?.decision?.verdict === 'KILL')
+      .map((p) => ({
+        productId: p.id,
+        productName: p.name,
+        categories: p.categories || [],
+        reasons: p.metadata?.decision?.reasons || [],
+        killedAt: p.metadata?.decision?.decidedAt || p.retiredAt?.toISOString() || p.createdAt.toISOString(),
+      }));
+  }
+
+  async checkGraveyardForCategories(userId: string, categories: string[]): Promise<GraveyardCheckResult> {
+    const killed = await this.getKilledVentures(userId);
+    return checkGraveyard(categories, killed);
+  }
+
   // ─── AI product concept generator (BizStack #19) ───────────────────────
   // Reads one of the owner's OWN opportunities (zero-trust scoped the same
   // as every other query here) and grounds generation in it, passing
-  // through every scanner sub-score the opportunity has.
+  // through every scanner sub-score the opportunity has. Also runs the new
+  // opportunity's category through the graveyard check (FEAT-007) in the
+  // same call — this is exactly the "before launch" moment the feature is
+  // meant to guard, so the warning rides along with the concepts rather
+  // than requiring a second call the owner might skip.
   //
-  // Two-tier: if the owner's Hugging Face model is configured, it tries
-  // that FIRST — his own model generating the concepts, same grounding
-  // data. If it isn't configured, the call fails, or the model's response
-  // doesn't parse into valid concepts, this falls back to the
-  // deterministic template engine automatically. The caller always gets a
-  // usable result either way; `source` says which one actually produced
-  // it, so nothing is hidden about where a concept came from.
+  // Two-tier generation: if the owner's Hugging Face model is configured,
+  // it tries that FIRST — his own model generating the concepts, same
+  // grounding data. If it isn't configured, the call fails, or the
+  // model's response doesn't parse into valid concepts, this falls back
+  // to the deterministic template engine automatically. The caller always
+  // gets a usable result either way; `source` says which one actually
+  // produced it, so nothing is hidden about where a concept came from.
   //
   // Read-only either way: generating concepts never creates a Product row.
   async generateConceptsFromOpportunity(
     userId: string,
     opportunityId: string,
-  ): Promise<ConceptGenerationResult & { source: 'ai' | 'template' }> {
+  ): Promise<ConceptGenerationResult & { source: 'ai' | 'template'; graveyard: GraveyardCheckResult }> {
     const opportunity = await this.opportunityRepository.findOne({
       where: { id: opportunityId, userId },
     });
@@ -390,26 +421,28 @@ export class ProductsService {
       seasonalityScore: opportunity.seasonalityScore ?? null,
     };
 
+    const graveyard = await this.checkGraveyardForCategories(userId, [opportunity.category]);
+
     // Computed regardless — cheap, deterministic, and the guaranteed
     // fallback if the AI path below isn't configured or doesn't pan out.
     const templateResult = generateProductConcepts(brief);
 
     if (!this.huggingFace.isConfigured()) {
-      return { ...templateResult, source: 'template' };
+      return { ...templateResult, source: 'template', graveyard };
     }
 
     const prompt = buildConceptPrompt(brief, templateResult.family);
     const aiCall = await this.huggingFace.generate(prompt);
     if (!aiCall.ok) {
-      return { ...templateResult, source: 'template' };
+      return { ...templateResult, source: 'template', graveyard };
     }
 
     const parsed = parseAiConceptResponse(aiCall.value);
     if (!parsed) {
-      return { ...templateResult, source: 'template' };
+      return { ...templateResult, source: 'template', graveyard };
     }
 
-    return { family: templateResult.family, concepts: parsed, source: 'ai' };
+    return { family: templateResult.family, concepts: parsed, source: 'ai', graveyard };
   }
 
   // ─── Private helpers ────────────────────────────────────────────────────────
