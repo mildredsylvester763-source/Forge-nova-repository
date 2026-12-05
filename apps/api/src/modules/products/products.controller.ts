@@ -63,6 +63,11 @@ export class ProductsController {
     return this.productsService.generateConceptsFromOpportunity(req.user.id, opportunityId);
   }
 
+  @Post('graveyard-check')
+  checkGraveyard(@Request() req: any, @Body() body: { categories: string[] }) {
+    return this.productsService.checkGraveyardForCategories(req.user.id, body.categories || []);
+  }
+
   @Get(':id')
   findOne(@Request() req: any, @Param('id', ParseUUIDPipe) id: string) {
     return this.productsService.findOne(req.user.id, id);
