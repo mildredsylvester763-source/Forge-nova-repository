@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Opportunity } from './entities/opportunity.entity';
 import { computeScore } from './scoring/scoring.service';
+import { computeConfidenceBand } from './scoring/confidence-band';
 import { OpportunityHistoryService } from './opportunity-history.service';
 
 @Injectable()
@@ -89,9 +90,11 @@ export class OpportunityScoringService {
 
   // ─── Scoring engine (pure core in ./scoring) ────────────────────────────
   // Computes the composite 0-100 from the six sub-scores, persists it with a
-  // full explanation (factors, weights, missing signals), and returns both.
-  // Missing sub-scores degrade to the neutral default and are listed —
-  // never faked as real data.
+  // full explanation (factors, weights, missing signals, and a confidence
+  // band derived from how many of the six signals were real vs defaulted),
+  // and returns all of it. Missing sub-scores degrade to the neutral
+  // default and are listed — never faked as real data, and never allowed
+  // to quietly inflate the confidence of the score they produced.
 
   async scoreOpportunity(userId: string, id: string): Promise<any> {
     const opportunity = await this.opportunityRepository.findOne({
@@ -115,13 +118,14 @@ export class OpportunityScoringService {
       trend: num(opportunity.trendScore),
       seasonality: num(opportunity.seasonalityScore),
     });
+    const confidence = computeConfidenceBand(result);
     opportunity.score = result.composite;
     opportunity.metadata = {
       ...(opportunity.metadata || {}),
-      scoring: { ...result, computedAt: new Date().toISOString() },
+      scoring: { ...result, confidence, computedAt: new Date().toISOString() },
     };
     const saved = await this.opportunityRepository.save(opportunity);
-    return { ...result, opportunity: saved };
+    return { ...result, confidence, opportunity: saved };
   }
 
 
@@ -160,4 +164,3 @@ export class OpportunityScoringService {
     return opportunity;
   }
 }
-
