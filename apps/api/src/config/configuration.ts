@@ -26,6 +26,15 @@ export default () => ({
       callbackUrl: process.env.AUTH_FACEBOOK_CALLBACK_URL,
     },
   },
+  // The durable job runner (modules/scheduler). Runs by default; set
+  // SCHEDULER_ENABLED=false on instances that should only serve requests
+  // while a separate worker instance runs the jobs. Always off when
+  // NODE_ENV=test. pollMs is how often the runner looks for due work
+  // (minimum 1000, default 15000).
+  scheduler: {
+    enabled: process.env.SCHEDULER_ENABLED,
+    pollMs: process.env.SCHEDULER_POLL_MS,
+  },
   // The GENESIS connection (Forge Nova's sibling AI-generation service, a
   // separate repo/backend). Not required to boot: BuilderService checks
   // isConfigured() and fails each build request visibly rather than crash
