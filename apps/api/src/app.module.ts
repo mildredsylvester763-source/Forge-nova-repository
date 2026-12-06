@@ -156,6 +156,8 @@ import { CampaignEvent } from './modules/email-campaigns/entities/campaign-event
 import { EmailCampaignsModule } from './modules/email-campaigns/email-campaigns.module';
 import { BuildRequest } from './modules/builder/entities/build-request.entity';
 import { BuilderModule } from './modules/builder/builder.module';
+import { ScheduledJob } from './modules/scheduler/entities/scheduled-job.entity';
+import { SchedulerModule } from './modules/scheduler/scheduler.module';
 
 @Module({
   imports: [
@@ -261,6 +263,7 @@ import { BuilderModule } from './modules/builder/builder.module';
             Campaign,
             CampaignEvent,
             BuildRequest,
+            ScheduledJob,
           ],
           synchronize: isDevelopment,
           logging: isDevelopment,
@@ -328,6 +331,7 @@ import { BuilderModule } from './modules/builder/builder.module';
     CommerceFeedsModule,
     EmailCampaignsModule,
     BuilderModule,
+    SchedulerModule,
   ],
   providers: [
     {
