@@ -7,14 +7,19 @@
 // cumulative figure at that moment, so walking the rows in time order and
 // diffing per product rebuilds the portfolio total without a single new
 // table. Zero-trust: every query is scoped by userId.
+//
+// Also hosts the personal runway calculator (FEAT-049), which needs no data
+// layer at all: every input comes from the owner, so it is a thin wrapper
+// around the pure engine that turns a refusal into a 400.
 
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductHistory } from '../products/entities/product-history.entity';
 import { Product } from '../products/entities/product.entity';
 import { forecastCashFlow, RevenuePoint } from './engine/cash-flow-forecast';
 import { CashFlowForecast } from './engine/cash-flow-forecast';
+import { calculatePersonalRunway, RunwayInput, RunwayResult } from './engine/personal-runway';
 
 function num(v: unknown): number {
   const n = Number(v);
@@ -65,5 +70,14 @@ export class FinanceService {
     }
 
     return forecastCashFlow(series, periods ?? 4);
+  }
+
+  // Personal runway (FEAT-049). Nothing is read from the database on
+  // purpose: savings, personal expenses and take-home portfolio income are
+  // the owner's own numbers, and the engine refuses to guess them.
+  getPersonalRunway(input: RunwayInput): RunwayResult {
+    const verdict = calculatePersonalRunway(input);
+    if (!verdict.ok) throw new BadRequestException(verdict.reason);
+    return verdict.value;
   }
 }
