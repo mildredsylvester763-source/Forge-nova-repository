@@ -3,8 +3,9 @@
 // ============================================================================
 // Zero-trust entry points. userId comes from the authenticated request only.
 
-import { Controller, Get, Query, Request } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Request } from '@nestjs/common';
 import { FinanceService } from './finance.service';
+import { PersonalRunwayDto } from './dto/personal-runway.dto';
 
 @Controller('finance')
 export class FinanceController {
@@ -17,5 +18,14 @@ export class FinanceController {
   ) {
     const parsed = periods ? Number(periods) : undefined;
     return this.financeService.getCashFlowForecast(req.user.id, Number.isFinite(parsed) ? parsed : undefined);
+  }
+
+  @Post('runway')
+  runway(@Body() dto: PersonalRunwayDto) {
+    return this.financeService.getPersonalRunway({
+      savings: dto.savings,
+      monthlyPersonalExpenses: dto.monthlyPersonalExpenses,
+      monthlyPortfolioNetIncome: dto.monthlyPortfolioNetIncome,
+    });
   }
 }
