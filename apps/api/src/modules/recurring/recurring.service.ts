@@ -8,7 +8,7 @@
 
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { LessThanOrEqual, Repository } from 'typeorm';
 import { RecurringInvoiceProfile } from './entities/recurring-invoice-profile.entity';
 import { CreateRecurringProfileDto } from './dto/create-recurring-profile.dto';
 import { InvoicesService } from '../invoices/invoices.service';
@@ -18,6 +18,11 @@ import {
   firstOccurrence,
   validateAnchor,
 } from './engine/recurring-schedule';
+
+// How many due profiles one scheduled pass will look at. Anything beyond
+// this is simply still due on the next pass, so a backlog drains over a few
+// passes instead of one enormous one.
+const DUE_SWEEP_LIMIT = 1000;
 
 @Injectable()
 export class RecurringService {
@@ -139,6 +144,45 @@ export class RecurringService {
       }
     }
     return { created, skipped, stillDue };
+  }
+
+  /**
+   * The scheduled entry point: finds every user who has at least one due,
+   * active profile and runs that user's due profiles through the same
+   * runDue() the manual endpoint uses (one invoice per profile, never a
+   * catch-up flood). One user's bad data cannot block the others: each user
+   * is isolated, and if any failed the method throws at the END naming them,
+   * so the job runner records the failure and retries - a retry only
+   * touches profiles that are still due, so users already processed are not
+   * invoiced twice.
+   */
+  async runDueForAllUsers(): Promise<{ users: number; invoices: number }> {
+    const now = new Date();
+    const dueProfiles = await this.profileRepository.find({
+      where: { active: true, nextRunAt: LessThanOrEqual(now) },
+      order: { nextRunAt: 'ASC' },
+      take: DUE_SWEEP_LIMIT,
+    });
+
+    const userIds = [...new Set(dueProfiles.map((p) => p.userId))];
+    let invoices = 0;
+    const failedUsers: string[] = [];
+
+    for (const userId of userIds) {
+      try {
+        const result = await this.runDue(userId);
+        invoices += result.created.length;
+      } catch {
+        failedUsers.push(userId);
+      }
+    }
+
+    if (failedUsers.length > 0) {
+      throw new Error(
+        'recurring.run-due failed for ' + failedUsers.length + ' user(s): ' + failedUsers.join(', '),
+      );
+    }
+    return { users: userIds.length, invoices };
   }
 
   async remove(userId: string, id: string): Promise<void> {
