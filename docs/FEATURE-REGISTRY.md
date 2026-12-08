@@ -17,13 +17,15 @@ earlier "Max" was a dictation slip for "plans".)
 Like a phone OS, the platform is a stable core that other things plug into,
 so it can grow every day without the core being rebuilt:
 
-- **Kernel** — login and identity, audit log, the job scheduler, the outbound
-  gateway, and (not yet built) the usage meter and the plan/limits engine.
+- **Kernel** — login and identity, audit log, the job scheduler, the agent
+  guard (permissions), the outbound gateway, and (not yet built) the usage
+  meter and the plan/limits engine.
 - **System services** — money (invoices, payments, accounting), customers,
   inventory, opportunities, pricing, and the rest of section B.
 - **Apps** — agents, anything GENESIS builds, and (later) a marketplace.
 - **Permissions** — what an agent may do on its own: autonomy levels, hard
-  spend caps, and approval queues (not yet built; built before agents act).
+  spend caps, and approval queues. Built (section A, row 12); every module
+  that lets an agent act must ask it first.
 
 A new capability is added by: creating a module, registering what it runs
 with the scheduler, declaring its cost drivers here, and adding its row here.
@@ -59,6 +61,12 @@ metered service), **NONE** (no meaningful cost).
 | 9 | Durable job scheduler (INT-231) | `scheduler` | Built | none | CPU | |
 | 10 | Recurring invoices run automatically every 15 minutes | `recurring` + `scheduler` | Built | none | CPU | |
 | 11 | Database migration scripts (`npm run migration:*`) | `apps/api/package.json` | Built | none | NONE | |
+| 12 | **Agent guard**: per-category autonomy (suggest / notify / auto, default suggest-only), owner-set monthly spend caps (no cap means no autonomous spending), customer-message review until trusted, irreversible actions always approved by the owner, approval inbox with 7-day expiry, full audit trail (FEAT-012, 013, 017, 056) | `agent-guard` · `/agent-guard/*` | Built (decides and records; the calling module performs the action) | none | NONE | |
+
+Known limit of row 12: the spend-cap check is safe against simultaneous
+requests inside one running instance, but two separate instances could still
+race; a database-level lock is the follow-up. Nothing calls the guard yet —
+the existing agent actions need to be routed through it.
 
 ## B. Modules already in the codebase when the audit began
 
@@ -126,14 +134,18 @@ recordings, so it is part of the feature, not an extra.
 Full lists: `docs/FEATURES-BACKLOG.md` (FEAT-001 to FEAT-105) and
 `docs/INTEGRATIONS-BACKLOG.md` (INT-206 to INT-272).
 
-Done from the backlog: FEAT-007, FEAT-009, FEAT-049, FEAT-057, INT-231
-(scheduler). Everything else on both lists is Not started.
+Done from the backlog: FEAT-007, FEAT-009, FEAT-012, FEAT-013, FEAT-017,
+FEAT-049, FEAT-056, FEAT-057, INT-231 (scheduler). Everything else on both
+lists is Not started.
 
 ## F. Known deployment prerequisite
 
 Production does not auto-create tables and the repo has no migration files
 yet. The scripts now exist (section A, row 11). Still needed: generate the
 baseline migration (one-time) so a fresh production database gets all
-tables, including `scheduled_jobs`, `build_requests` and the new
-`churn_assessments.playbook` column. A development database created by
-auto-sync must be dropped and recreated before running migrations on it.
+tables, including `scheduled_jobs`, `build_requests`, `agent_policies`,
+`pending_agent_actions` and the new `churn_assessments.playbook` column. The
+one-button workflow that generates it could not be pushed because GitHub
+needs the owner to grant the connector the "workflow" permission. A
+development database created by auto-sync must be dropped and recreated
+before running migrations on it.
