@@ -158,6 +158,9 @@ import { BuildRequest } from './modules/builder/entities/build-request.entity';
 import { BuilderModule } from './modules/builder/builder.module';
 import { ScheduledJob } from './modules/scheduler/entities/scheduled-job.entity';
 import { SchedulerModule } from './modules/scheduler/scheduler.module';
+import { AgentPolicy } from './modules/agent-guard/entities/agent-policy.entity';
+import { PendingAgentAction } from './modules/agent-guard/entities/pending-agent-action.entity';
+import { AgentGuardModule } from './modules/agent-guard/agent-guard.module';
 
 @Module({
   imports: [
@@ -264,6 +267,8 @@ import { SchedulerModule } from './modules/scheduler/scheduler.module';
             CampaignEvent,
             BuildRequest,
             ScheduledJob,
+            AgentPolicy,
+            PendingAgentAction,
           ],
           synchronize: isDevelopment,
           logging: isDevelopment,
@@ -332,6 +337,7 @@ import { SchedulerModule } from './modules/scheduler/scheduler.module';
     EmailCampaignsModule,
     BuilderModule,
     SchedulerModule,
+    AgentGuardModule,
   ],
   providers: [
     {
