@@ -1,0 +1,102 @@
+# Forge Nova - generate a database migration (one button).
+#
+# TO ACTIVATE: this file is parked in docs/ci-templates because the tool that
+# wrote it is not allowed to write into .github/workflows. In the GitHub web
+# app, open this file, tap Edit, change the file path at the top to
+#   .github/workflows/generate-migration.yml
+# and commit to main. Then it appears under the Actions tab.
+#
+# Why this exists: production never auto-creates tables, so every schema
+# change needs a migration file, and a migration can only be generated
+# against a real running Postgres. This workflow supplies one.
+#
+# How to use: GitHub -> Actions -> "Generate migration" -> Run workflow,
+# type a short name (letters and numbers only). The first run produces the
+# full baseline for every table; every later run produces only what changed
+# since the last migration. It commits the file straight to main.
+#
+# It first APPLIES the migrations already in the repo to a blank database,
+# then compares that to the current entities, so the new file contains
+# exactly the difference and nothing is ever duplicated.
+
+name: Generate migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: 'Short name, letters and numbers only (e.g. Baseline, AddSchedulerAndBuilder)'
+        required: true
+        default: 'Baseline'
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    name: generate and commit migration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: forge_nova_migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/forge_nova_migrations
+      MIGRATION_NAME: ${{ inputs.name }}
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check the name is safe
+        run: |
+          if ! [[ "$MIGRATION_NAME" =~ ^[A-Za-z0-9]+$ ]]; then
+            echo "::error::Name must be letters and numbers only, got: $MIGRATION_NAME"
+            exit 1
+          fi
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+
+      - name: Apply the migrations already in the repo to the blank database
+        run: npx typeorm migration:run -d dist/database/data-source.js
+
+      - name: Generate the migration for whatever changed
+        run: |
+          set +e
+          npx typeorm migration:generate -d dist/database/data-source.js "src/database/migrations/$MIGRATION_NAME" > /tmp/gen.log 2>&1
+          cat /tmp/gen.log
+
+      - name: Commit the new migration to main
+        run: |
+          if [ -z "$(git status --porcelain src/database/migrations)" ]; then
+            echo "No schema changes found, so there is nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/database/migrations
+          git commit -m "chore(db): generate migration $MIGRATION_NAME"
+          git pull --rebase origin main
+          git push origin HEAD:main
