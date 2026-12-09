@@ -161,6 +161,10 @@ import { SchedulerModule } from './modules/scheduler/scheduler.module';
 import { AgentPolicy } from './modules/agent-guard/entities/agent-policy.entity';
 import { PendingAgentAction } from './modules/agent-guard/entities/pending-agent-action.entity';
 import { AgentGuardModule } from './modules/agent-guard/agent-guard.module';
+import { Organization } from './modules/tenancy/entities/organization.entity';
+import { Business } from './modules/tenancy/entities/business.entity';
+import { Membership } from './modules/tenancy/entities/membership.entity';
+import { TenancyModule } from './modules/tenancy/tenancy.module';
 
 @Module({
   imports: [
@@ -269,6 +273,9 @@ import { AgentGuardModule } from './modules/agent-guard/agent-guard.module';
             ScheduledJob,
             AgentPolicy,
             PendingAgentAction,
+            Organization,
+            Business,
+            Membership,
           ],
           synchronize: isDevelopment,
           logging: isDevelopment,
@@ -338,6 +345,7 @@ import { AgentGuardModule } from './modules/agent-guard/agent-guard.module';
     BuilderModule,
     SchedulerModule,
     AgentGuardModule,
+    TenancyModule,
   ],
   providers: [
     {
