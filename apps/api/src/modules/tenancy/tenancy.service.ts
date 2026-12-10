@@ -16,10 +16,12 @@
 // `businessId` one at a time, each with its own migration and tests. Nothing
 // is rewritten blind.
 //
-// Seats: until the plan tables exist the plan catalog below returns nothing,
-// and the safe default is that an organization with no resolvable plan
-// cannot add members. The owner's own membership is created with the
-// organization and does not need a plan.
+// Seats: the plan comes from the owner-edited plan tables through the plan
+// catalog. An organization with no plan (or a plan key that no longer
+// resolves) cannot add members; that is the safe default. The owner's own
+// membership is created with the organization and does not need a plan.
+// The owner puts an organization on a plan through the platform back-office
+// (plans module); customers cannot change their own plan.
 //
 // Not built yet: ownership transfer; inviting someone who has no account (no
 // email sender is wired); a cap on how many businesses a plan allows.
@@ -40,15 +42,8 @@ import { Business } from './entities/business.entity';
 import { Membership } from './entities/membership.entity';
 import { AddMemberDto, CreateBusinessDto, CreateOrganizationDto } from './dto/tenancy.dto';
 import { OrgRole, Permission, can, canAssignRole, canManageMember, canRemoveMember, isOrgRole } from './engine/roles';
-import { PlanDefinition, canAddMember } from '../plans/engine/entitlements';
-
-// Anything that can turn a plan key into a plan definition. The real one
-// will read the owner-edited plan tables; until then the default returns
-// nothing.
-export interface PlanCatalog {
-  getPlan(planKey: string): Promise<PlanDefinition | null>;
-}
-export const PLAN_CATALOG = Symbol('PLAN_CATALOG');
+import { canAddMember } from '../plans/engine/entitlements';
+import { PLAN_CATALOG, PlanCatalog } from '../plans/plan-catalog';
 
 @Injectable()
 export class TenancyService {
@@ -60,7 +55,7 @@ export class TenancyService {
     @Inject(PLAN_CATALOG) private readonly planCatalog: PlanCatalog,
   ) {}
 
-  // ─── Organizations ─────────────────────────────────────────────────────
+  // --- Organizations ---------------------------------------------------
   async createOrganization(userId: string, dto: CreateOrganizationDto): Promise<Organization> {
     const org = await this.organizations.save(
       this.organizations.create({ name: dto.name.trim(), ownerUserId: userId, planKey: null }),
@@ -81,7 +76,7 @@ export class TenancyService {
     return out;
   }
 
-  // ─── Businesses ─────────────────────────────────────────────────────
+  // --- Businesses ------------------------------------------------------
   async createBusiness(userId: string, organizationId: string, dto: CreateBusinessDto): Promise<Business> {
     await this.requirePermission(userId, organizationId, 'business.create');
     if (dto.businessTypes.length === 0) {
@@ -104,7 +99,7 @@ export class TenancyService {
     return this.businesses.find({ where: { organizationId } });
   }
 
-  // ─── Members ───────────────────────────────────────────────────────
+  // --- Members ---------------------------------------------------------
   async listMembers(userId: string, organizationId: string): Promise<Array<{ userId: string; role: string }>> {
     await this.requirePermission(userId, organizationId, 'data.read');
     const rows = await this.memberships.find({ where: { organizationId } });
@@ -165,7 +160,7 @@ export class TenancyService {
     await this.memberships.remove(target);
   }
 
-  // ─── Checks ───────────────────────────────────────────────────────
+  // --- Checks ----------------------------------------------------------
   // Other modules call this to learn what a person may do in an organization.
   async roleOf(userId: string, organizationId: string): Promise<OrgRole | null> {
     const membership = await this.memberships.findOne({ where: { organizationId, userId } });
