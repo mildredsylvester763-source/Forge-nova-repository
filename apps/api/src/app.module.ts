@@ -165,6 +165,12 @@ import { Organization } from './modules/tenancy/entities/organization.entity';
 import { Business } from './modules/tenancy/entities/business.entity';
 import { Membership } from './modules/tenancy/entities/membership.entity';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
+import { Plan } from './modules/plans/entities/plan.entity';
+import { PlanFeature } from './modules/plans/entities/plan-feature.entity';
+import { PlanQuota } from './modules/plans/entities/plan-quota.entity';
+import { PlansModule } from './modules/plans/plans.module';
+import { UsageEvent } from './modules/metering/entities/usage-event.entity';
+import { MeteringModule } from './modules/metering/metering.module';
 
 @Module({
   imports: [
@@ -276,6 +282,10 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
             Organization,
             Business,
             Membership,
+            Plan,
+            PlanFeature,
+            PlanQuota,
+            UsageEvent,
           ],
           synchronize: isDevelopment,
           logging: isDevelopment,
@@ -346,6 +356,8 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     SchedulerModule,
     AgentGuardModule,
     TenancyModule,
+    PlansModule,
+    MeteringModule,
   ],
   providers: [
     {
