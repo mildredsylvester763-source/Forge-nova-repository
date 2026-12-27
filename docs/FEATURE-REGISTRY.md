@@ -23,9 +23,9 @@ shipping, tracking) without being rebuilt. How it adapts, and the catalogue of
 industry packs, is in `ADAPTABLE-OS.md`.
 
 - **Kernel** — login and identity, organizations and members (foundation
-  built), audit log, the job scheduler, the agent guard (permissions), the
-  plan/seat/usage rules, the outbound gateway, and (not yet built) the usage
-  meter and the event bus.
+  built), audit log, the job scheduler, the agent guard (permissions), plan
+  tables with seat and allowance rules, the usage meter, the outbound
+  gateway, and (not yet built) the event bus.
 - **System services** — money (invoices, payments, accounting), customers,
   inventory, opportunities, pricing, and the rest of section B.
 - **Capabilities and industry packs** — switchable abilities and ready-made
@@ -36,7 +36,8 @@ industry packs, is in `ADAPTABLE-OS.md`.
   that lets an agent act must ask it first.
 
 A new capability is added by: creating a module, registering what it runs
-with the scheduler, declaring its cost drivers here, and adding its row here.
+with the scheduler, declaring its cost drivers here, asking the usage meter
+before anything costly, and adding its row here.
 
 ## Status legend
 - **Built** — code and tests exist on `main`. CI typechecks and runs the full suite on every push; the Actions tab has the real result.
@@ -70,22 +71,28 @@ metered service), **NONE** (no meaningful cost).
 | 10 | Recurring invoices run automatically every 15 minutes | `recurring` + `scheduler` | Built | none | CPU | |
 | 11 | Database migration scripts (`npm run migration:*`) | `apps/api/package.json` | Built | none | NONE | |
 | 12 | **Agent guard**: per-category autonomy (suggest / notify / auto, default suggest-only), owner-set monthly spend caps, customer-message review until trusted, irreversible actions always approved by the owner, approval inbox with 7-day expiry, audit trail (FEAT-012, 013, 017, 056) | `agent-guard` · `/agent-guard/*` | Built (decides and records; the calling module performs the action) | none | NONE | |
-| 13 | **Plan, seat and usage rules** (FEAT-112 core): is a feature on, can another person join (1 person, 3 people, groups), is there allowance left, what happens at the limit, overage counted for billing, plan-table validator. Contains no plan data | `plans/engine/entitlements.ts` | Built (rules only; not yet wired to plan tables or a meter) | none | NONE | |
-| 14 | **Tenancy foundation** (FEAT-127, partial): organizations, businesses with a profile (type, industry, country, currency), members and roles (owner, admin, staff, accountant, viewer), least-privilege permission matrix, strict rank rule for managing people, owner cannot be removed, add a member by email with the plan's seat limit enforced, other customers' organizations never revealed | `tenancy` · `/organizations/*` | Partial: see limits below | none | NONE | |
+| 13 | **Plan, seat and usage rules** (FEAT-112): is a feature on, can another person join (1 person, 3 people, groups), is there allowance left, what happens at the limit, overage counted, plan-table validator. Contains no plan data | `plans/engine/entitlements.ts` | Built | none | NONE | |
+| 14 | **Tenancy foundation** (FEAT-127, partial): organizations, businesses with a profile, members and roles (owner, admin, staff, accountant, viewer), strict rank rule, owner cannot be removed, add a member by email with the plan's seat limit enforced, other customers' organizations never revealed | `tenancy` · `/organizations/*` | Partial: see limits below | none | NONE | |
+| 15 | **Plan tables and owner back-office**: define plans (seats, features, allowances, what happens at each limit) and put an organization on one; platform admin only, by verified email | `plans` · `/platform/plans`, `/platform/organizations/:id/plan` | Built (no screen; plan data is the owner's to enter) | `PLATFORM_ADMIN_EMAILS` setting | NONE | |
+| 16 | **Usage meter** (FEAT-111): checks the plan before costly work, records usage per organization, business, driver and feature, counts overage, monthly summary for owner/admin. Clients cannot report their own usage | `metering` · `GET /organizations/:orgId/usage` | Built (no feature calls it yet) | none | CPU | |
 
 Known limits:
 - Row 12: the spend-cap check is safe against simultaneous requests inside one
   running instance, but two separate instances could still race (a
   database-level lock is the follow-up), and nothing calls the guard yet.
-- Row 13: there are no plan tables, no meter feeding it, and no way for an
-  organization to be put on a plan yet.
-- Row 14: **no organization can add a member until a plan can be assigned**
-  (safe default: no plan means no extra people). Not built: ownership
-  transfer; inviting someone without an account (needs an email sender); a
-  cap on how many businesses a plan allows. **The ~85 existing tables are
-  still owned by a user, not a business.** The plan is additive: each user
-  gets a default organization and business, then modules move from user to
-  business one at a time, each with its own migration and tests.
+- Row 14: not built: ownership transfer; inviting someone without an account
+  (needs an email sender); a cap on how many businesses a plan allows. **The
+  ~85 older tables are still owned by a user, not a business.** The plan is
+  additive: each user gets a default organization and business, then modules
+  move from user to business one at a time, each with its own migration and
+  tests.
+- Row 15: no billing provider, so plans are assigned by hand. Whether an
+  account can currently reach "verified email" without an email sender has
+  not been checked.
+- Row 16: the same two-instance race as row 12; the monthly total is summed
+  from raw events each time (fine at modest volume); the SQL that sums it is
+  not exercised by the tests. **No existing feature calls the meter yet**, so
+  nothing is limited in practice until each costly module is routed through it.
 
 ## B. Modules already in the codebase when the audit began
 
@@ -124,27 +131,26 @@ agent). Contract drafter, hiring/job-description writer, meeting-notes to
 action items, customer-message translation. Custom agent builder and agent
 marketplace. GraphQL API. Gantt and resource scheduling. Voice status line.
 
-## D. New features requested by the owner (not started)
+## D. New features requested by the owner
 
 Numbered to continue `docs/FEATURES-BACKLOG.md`. These are the expensive ones,
 so the cost driver matters most here.
 
 | # | Feature | Cost driver | Needs external | Tier |
 |---|---|---|---|---|
-| FEAT-106 | AI video ad generator: idea to script to storyboard to rendered video, sized per platform (vertical, square, wide) | VIDEO, GPU, LLM, STORE | video/GPU render provider | |
-| FEAT-107 | AI product photo studio: clean backgrounds, lifestyle scenes, variants (BizStack #22) | GPU, STORE | image-model provider or the owner's own model | |
-| FEAT-108 | AI voice agent, inbound: answers the business number, takes orders and bookings, answers questions from the business's own data | VOICE, LLM | telephony + speech-to-text + text-to-speech providers | |
-| FEAT-109 | AI voice agent, outbound: payment reminders, appointment confirmations, lead follow-up | VOICE, LLM | same as above | |
-| FEAT-110 | Call routing and handoff: the call goes to the right agent or department, or transfers to a human with a summary; every call leaves a transcript and a CRM note | VOICE, LLM | same as above | |
-| FEAT-111 | **Usage meter**: every costly action records who, which business, which cost driver and how many units | CPU | none | |
-| FEAT-112 | **Plan and limits engine** — rules built (section A row 13); tables, wiring and owner-entered plan data still to do | CPU | none | |
-| FEAT-113 | Compute job queue with GPU routing: heavy jobs (video, images, training) wait their turn and are sent to the right provider; builds on the scheduler | CPU (and the GPU it dispatches) | GPU provider | |
-| FEAT-114 | **AI call compliance guard** (required part of FEAT-108 to FEAT-110): the AI says it is an AI, recording consent per country, do-not-call lists, permitted calling hours | NONE | none | |
+| FEAT-106 | AI video ad generator: idea to script to storyboard to rendered video, sized per platform (vertical, square, wide). Not started | VIDEO, GPU, LLM, STORE | video/GPU render provider | |
+| FEAT-107 | AI product photo studio: clean backgrounds, lifestyle scenes, variants (BizStack #22). Not started | GPU, STORE | image-model provider or the owner's own model | |
+| FEAT-108 | AI voice agent, inbound: answers the business number, takes orders and bookings, answers questions from the business's own data. Not started | VOICE, LLM | telephony + speech-to-text + text-to-speech providers | |
+| FEAT-109 | AI voice agent, outbound: payment reminders, appointment confirmations, lead follow-up. Not started | VOICE, LLM | same as above | |
+| FEAT-110 | Call routing and handoff to the right agent, department or a human with a summary; transcript and CRM note per call. Not started | VOICE, LLM | same as above | |
+| FEAT-111 | **Usage meter** — built (section A row 16) | CPU | none | |
+| FEAT-112 | **Plan and limits engine** — built (section A rows 13 and 15) | CPU | none | |
+| FEAT-113 | Compute job queue with GPU routing: heavy jobs wait their turn and are sent to the right provider; builds on the scheduler. Not started | CPU (and the GPU it dispatches) | GPU provider | |
+| FEAT-114 | **AI call compliance guard** (required part of FEAT-108 to FEAT-110): the AI says it is an AI, recording consent per country, do-not-call lists, permitted calling hours. Not started | NONE | none | |
 
-**Build order note:** FEAT-111 (usage meter) and the plan tables must exist
-before any paid plan can be sold. FEAT-114 must ship with FEAT-108/109/110,
-not after: many countries require an AI caller to identify itself and
-restrict automated calls and recordings.
+**Build order note:** FEAT-114 must ship with FEAT-108/109/110, not after:
+many countries require an AI caller to identify itself and restrict automated
+calls and recordings. Every costly feature above must call the usage meter.
 
 ## G. The adaptable Business OS
 
@@ -154,20 +160,20 @@ industry-pack catalogue are in `ADAPTABLE-OS.md`.
 
 | # | Feature | Status | Cost driver | Needs external | Tier |
 |---|---|---|---|---|---|
-| FEAT-115 | Business profile and capability switches: type (physical / digital / service / mixed), industry, countries, currencies, languages, locations; every capability on or off per business | Partial: the business profile exists (section A row 14); capability switches, languages and locations do not | CPU | none | |
+| FEAT-115 | Business profile and capability switches: type, industry, countries, currencies, languages, locations; every capability on or off per business | Partial: the business profile exists; capability switches, languages and locations do not | CPU | none | |
 | FEAT-116 | Industry packs: ready-made bundles (21 listed in `ADAPTABLE-OS.md`) | Not started | CPU | per pack | |
 | FEAT-117 | Custom fields on any record, no code | Not started | CPU | none | |
-| FEAT-118 | Custom record types (create a new kind of record, e.g. "vessel", "kiln batch") | Not started | CPU | none | |
+| FEAT-118 | Custom record types (e.g. "vessel", "kiln batch") | Not started | CPU | none | |
 | FEAT-119 | Workflow and rules engine: when X happens do Y, every agent action passing through the agent guard | Not started | CPU | none | |
 | FEAT-120 | Template library per industry and country: documents, forms, checklists, procedures, starting chart of accounts | Not started | STORE | none | |
-| FEAT-121 | Units and measures (kg, litres, hours, square metres, seats, pallets), multi-location stock, multi-currency, tax and language | Not started | CPU | none | |
-| FEAT-122 | **Tracking and telemetry hub**: parcels, freight and vessels, flights, road vehicles, assets and pallets, off-grid and satellite trackers, cold-chain sensors; live map, geofences, ETA and delay prediction, alerts, proof of delivery, customs status, automatic order and stock updates | Not started | API, MSG, STORE | a tracking/data provider per source (or managed by the platform) | |
-| FEAT-123 | **Managed versus bring-your-own connectors**: every outside connection works in the customer's own account or is connected and billed by the platform; the plan decides which | Not started | API (metered when managed) | provider accounts | |
-| FEAT-124 | Compliance packs per industry and country: required records, tax rules, licences and permits, data-protection and safety logs (templates and reminders, not legal advice) | Not started | NONE | none | |
-| FEAT-125 | Event bus: something happens (invoice overdue, shipment delayed) and the rules and agents that care wake up | Not started | CPU | none | |
-| FEAT-126 | App manifest and install: anything GENESIS or a third party builds installs declaring the data it reads, what it may spend and its cost drivers | Not started | CPU | none | |
-| FEAT-127 | **Tenancy**: organizations, businesses inside them, members and roles; every table owned by a business, not a person | Partial: foundation built (section A row 14); existing tables not yet moved to businesses | CPU | none | |
-| FEAT-128 | Connector framework: connect an outside account (sign-in flow, encrypted token storage, scheduled syncs, normalised data) — the "drivers" of the OS; the foundation for FEAT-122 and FEAT-123 | Not started | API | provider accounts | |
+| FEAT-121 | Units and measures, multi-location stock, multi-currency, tax and language | Not started | CPU | none | |
+| FEAT-122 | **Tracking and telemetry hub**: parcels, freight and vessels, flights, road vehicles, assets, satellite trackers, cold-chain sensors; live map, geofences, delay prediction, alerts, proof of delivery, automatic order and stock updates | Not started | API, MSG, STORE | a tracking/data provider per source (or managed by the platform) | |
+| FEAT-123 | **Managed versus bring-your-own connectors** | Not started | API (metered when managed) | provider accounts | |
+| FEAT-124 | Compliance packs per industry and country (templates and reminders, not legal advice) | Not started | NONE | none | |
+| FEAT-125 | Event bus: something happens and the rules and agents that care wake up | Not started | CPU | none | |
+| FEAT-126 | App manifest and install: apps declare the data they read, what they may spend and their cost drivers | Not started | CPU | none | |
+| FEAT-127 | **Tenancy**: every table owned by a business, not a person | Partial: foundation built (section A row 14); older tables not yet moved | CPU | none | |
+| FEAT-128 | Connector framework: sign-in flow, encrypted token storage, scheduled syncs, normalised data — the "drivers" of the OS | Not started | API | provider accounts | |
 
 ## E. Backlog progress
 
@@ -184,9 +190,10 @@ Production does not auto-create tables and the repo has no migration files
 yet. The scripts exist (section A, row 11). Still needed: generate the
 baseline migration (one-time) so a fresh production database gets all
 tables, including `scheduled_jobs`, `build_requests`, `agent_policies`,
-`pending_agent_actions`, `organizations`, `businesses`, `memberships` and the
-new `churn_assessments.playbook` column. The workflow that generates it is
-parked at `docs/ci-templates/generate-migration.yml` and must be moved to
+`pending_agent_actions`, `organizations`, `businesses`, `memberships`,
+`plans`, `plan_features`, `plan_quotas`, `usage_events` and the new
+`churn_assessments.playbook` column. The workflow that generates it is parked
+at `docs/ci-templates/generate-migration.yml` and must be moved to
 `.github/workflows/` by the owner (the tool that wrote it cannot write
 there). A development database created by auto-sync must be dropped and
 recreated before running migrations on it.
