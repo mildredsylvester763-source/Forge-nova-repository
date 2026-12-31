@@ -9,14 +9,17 @@ import { ProductsController } from './products.controller';
 import { Product } from './entities/product.entity';
 import { ProductHistory } from './entities/product-history.entity';
 import { Opportunity } from '../opportunities/entities/opportunity.entity';
+import { Membership } from '../tenancy/entities/membership.entity';
+import { MeteringModule } from '../metering/metering.module';
 import { HuggingFaceClientService } from './huggingface-client.service';
+import { MeteredAiService } from './metered-ai.service';
 
 @Module({
-  // Opportunity is read-only here: the concept generator reads an
-  // opportunity's brief to ground its output, it never writes to it.
-  imports: [TypeOrmModule.forFeature([Product, ProductHistory, Opportunity])],
+  // Opportunity and Membership are read-only here. MeteringModule is asked
+  // before every AI call.
+  imports: [TypeOrmModule.forFeature([Product, ProductHistory, Opportunity, Membership]), MeteringModule],
   controllers: [ProductsController],
-  providers: [ProductsService, HuggingFaceClientService],
+  providers: [ProductsService, HuggingFaceClientService, MeteredAiService],
   exports: [ProductsService],
 })
 export class ProductsModule {}
