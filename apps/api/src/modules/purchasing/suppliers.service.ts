@@ -14,13 +14,17 @@ import { CreateSupplierDto } from './dto/purchasing.dto';
 
 @Injectable()
 export class SuppliersService {
+  // Used only by the supply-risk read. Injected as properties so the record
+  // keeping side keeps its one-argument constructor.
+  @InjectRepository(PurchaseOrder)
+  private readonly purchaseOrders!: Repository<PurchaseOrder>;
+
+  @InjectRepository(PurchaseOrderLine)
+  private readonly purchaseOrderLines!: Repository<PurchaseOrderLine>;
+
   constructor(
     @InjectRepository(Supplier)
     private readonly suppliers: Repository<Supplier>,
-    @InjectRepository(PurchaseOrder)
-    private readonly purchaseOrders: Repository<PurchaseOrder>,
-    @InjectRepository(PurchaseOrderLine)
-    private readonly purchaseOrderLines: Repository<PurchaseOrderLine>,
   ) {}
 
   async create(userId: string, dto: CreateSupplierDto): Promise<Supplier> {
