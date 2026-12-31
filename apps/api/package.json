@@ -11,6 +11,8 @@
     "lint": "eslint \"src/**/*.ts\" --max-warnings 0",
     "test": "jest",
     "typecheck": "tsc --noEmit",
+    "db:init": "node dist/database/init-schema.js",
+    "admin:verify": "node dist/database/verify-admin.js",
     "migration:run": "npm run build && typeorm migration:run -d dist/database/data-source.js",
     "migration:revert": "npm run build && typeorm migration:revert -d dist/database/data-source.js",
     "migration:show": "npm run build && typeorm migration:show -d dist/database/data-source.js",
