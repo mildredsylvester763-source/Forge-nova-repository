@@ -14,6 +14,9 @@ import { buildSavePlaybook, SavePlaybook } from './engine/save-playbook';
 // produce, so the record is a complete "what's wrong + what to do" brief,
 // not just a score.
 
+// The stored row keeps the playbook as JSON text; readers get it as an object.
+export type ChurnAssessmentView = Omit<ChurnAssessment, 'playbook'> & { playbook: SavePlaybook | null };
+
 function parsePlaybook(raw: string | null): SavePlaybook | null {
   if (!raw) return null;
   try {
@@ -73,7 +76,7 @@ export class ChurnService {
     return { ...saved, factors: verdict.value.factors, playbook };
   }
 
-  async listAssessments(ownerUserId: string): Promise<Array<ChurnAssessment & { playbook: SavePlaybook | null }>> {
+  async listAssessments(ownerUserId: string): Promise<ChurnAssessmentView[]> {
     const rows = await this.assessments.find({ where: { ownerUserId } });
     return rows.map((row) => ({ ...row, playbook: parsePlaybook(row.playbook) }));
   }
