@@ -7,7 +7,7 @@
 // lifecycle timestamps. Portfolio decision metrics (revenue, orders, AOV)
 // are maintained here so the kill/scale/pivot engine can query them cheaply.
 
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In, ILike, Between, MoreThan, LessThan } from 'typeorm';
 import { randomUUID } from 'crypto';
@@ -23,7 +23,7 @@ import { generateProductConcepts, ConceptGenerationResult, OpportunityBrief } fr
 import { buildConceptPrompt } from './engine/ai-concept-prompt';
 import { parseAiConceptResponse } from './engine/ai-concept-parser';
 import { checkGraveyard, GraveyardCheckResult, KilledVenture } from './engine/graveyard';
-import { HuggingFaceClientService } from './huggingface-client.service';
+import { MeteredAiService } from './metered-ai.service';
 
 // Allowed status transitions. A product cannot skip the value chain:
 // draft → validating → pre_launch → live → paused/discontinued → retired.
@@ -39,15 +39,19 @@ const STATUS_TRANSITIONS: Record<ProductStatus, ProductStatus[]> = {
 
 @Injectable()
 export class ProductsService {
+  // Used only by concept generation. Injected as properties so the product
+  // lifecycle side keeps its two-argument constructor.
+  @InjectRepository(Opportunity)
+  private readonly opportunityRepository!: Repository<Opportunity>;
+
+  @Inject(MeteredAiService)
+  private readonly ai!: MeteredAiService;
 
   constructor(
     @InjectRepository(Product)
     private readonly productRepository: Repository<Product>,
     @InjectRepository(ProductHistory)
     private readonly productHistoryRepository: Repository<ProductHistory>,
-    @InjectRepository(Opportunity)
-    private readonly opportunityRepository: Repository<Opportunity>,
-    private readonly huggingFace: HuggingFaceClientService,
   ) {}
 
   // ─── Create ──────────────────────────────────────────────────────────────
@@ -384,24 +388,22 @@ export class ProductsService {
   // Reads one of the owner's OWN opportunities (zero-trust scoped the same
   // as every other query here) and grounds generation in it, passing
   // through every scanner sub-score the opportunity has. Also runs the new
-  // opportunity's category through the graveyard check (FEAT-007) in the
-  // same call — this is exactly the "before launch" moment the feature is
-  // meant to guard, so the warning rides along with the concepts rather
-  // than requiring a second call the owner might skip.
+  // opportunity's category through the graveyard check (FEAT-007).
   //
-  // Two-tier generation: if the owner's Hugging Face model is configured,
-  // it tries that FIRST — his own model generating the concepts, same
-  // grounding data. If it isn't configured, the call fails, or the
-  // model's response doesn't parse into valid concepts, this falls back
-  // to the deterministic template engine automatically. The caller always
-  // gets a usable result either way; `source` says which one actually
-  // produced it, so nothing is hidden about where a concept came from.
+  // Two-tier generation: if the owner's Hugging Face model is configured and
+  // the caller's plan has allowance, the model writes the concepts (the
+  // usage meter is asked first, inside MeteredAiService). Otherwise, or if
+  // the call or its response fails, the free template engine answers.
+  // `source` says which one produced the result, and `aiSkippedReason` says
+  // why the model was not used when the plan was the reason.
   //
   // Read-only either way: generating concepts never creates a Product row.
   async generateConceptsFromOpportunity(
     userId: string,
     opportunityId: string,
-  ): Promise<ConceptGenerationResult & { source: 'ai' | 'template'; graveyard: GraveyardCheckResult }> {
+  ): Promise<
+    ConceptGenerationResult & { source: 'ai' | 'template'; graveyard: GraveyardCheckResult; aiSkippedReason?: string }
+  > {
     const opportunity = await this.opportunityRepository.findOne({
       where: { id: opportunityId, userId },
     });
@@ -424,23 +426,22 @@ export class ProductsService {
     const graveyard = await this.checkGraveyardForCategories(userId, [opportunity.category]);
 
     // Computed regardless — cheap, deterministic, and the guaranteed
-    // fallback if the AI path below isn't configured or doesn't pan out.
+    // fallback if the AI path below is not available or doesn't pan out.
     const templateResult = generateProductConcepts(brief);
+    const fallback = { ...templateResult, source: 'template' as const, graveyard };
 
-    if (!this.huggingFace.isConfigured()) {
-      return { ...templateResult, source: 'template', graveyard };
-    }
+    if (!this.ai.isConfigured()) return fallback;
 
     const prompt = buildConceptPrompt(brief, templateResult.family);
-    const aiCall = await this.huggingFace.generate(prompt);
+    const aiCall = await this.ai.generate(userId, prompt, 'product_concepts');
     if (!aiCall.ok) {
-      return { ...templateResult, source: 'template', graveyard };
+      return aiCall.error.code === 'PLAN_LIMIT'
+        ? { ...fallback, aiSkippedReason: aiCall.error.message }
+        : fallback;
     }
 
     const parsed = parseAiConceptResponse(aiCall.value);
-    if (!parsed) {
-      return { ...templateResult, source: 'template', graveyard };
-    }
+    if (!parsed) return fallback;
 
     return { family: templateResult.family, concepts: parsed, source: 'ai', graveyard };
   }
